@@ -7,7 +7,51 @@ from src.domain.exceptions import (
     InvalidAmountError,
     InvalidCurrencyError,
     NaiveTimestampError,
+    InvalidSymbolError
 )
+
+def _validate_non_empty_str(value: object, field_name: str) -> None:
+    if not isinstance(value,str) or not value.strip():
+        raise EmptyFieldError(field_name,value)
+
+def _validate_positive_decimal(value: object)-> None:
+    if not isinstance(value,Decimal):
+        raise TypeError(f"{value} should be in Decimal")
+    if not value.is_finite() or value <= Decimal('0'):
+        raise InvalidAmountError(value)
+
+def _validate_currency(currency: object)->None:
+    if not isinstance(currency,str):
+        raise InvalidCurrencyError(currency)
+    if not currency.isascii() or not len(currency)==3 or not currency.isupper() or  not currency.isalpha():
+        raise InvalidCurrencyError(currency)
+
+def _validate_aware_timestamp(ts:object)->None:
+    if not isinstance(ts,datetime):
+        raise TypeError(f"{ts} was not in timezone format")
+    if(ts.tzinfo is None or ts.utcoffset() is None):
+        raise NaiveTimestampError(ts)
+
+def _validate_symbol(symbol:object)->None:
+    if not isinstance(symbol,str) or not symbol.strip():
+       raise EmptyFieldError("symbol",symbol)
+    if symbol.strip() != symbol or len(symbol)>12 or not symbol.isascii() or symbol.strip() != symbol.upper() or not any(c.isalpha() for c in symbol) or not all(c.isalnum() or c in "/-." for c in symbol):
+        raise InvalidSymbolError(symbol)
+
+@dataclass(frozen=True)
+class AssetQuote:
+    symbol:str
+    price:Decimal
+    quote_currency:str
+    as_of:datetime
+    source:str
+
+    def __post_init__(self)->None:
+        _validate_non_empty_str(self.source,"source")
+        _validate_aware_timestamp(self.as_of)
+        _validate_positive_decimal(self.price)
+        _validate_currency(self.quote_currency)
+        _validate_symbol(self.symbol)
 
 
 @dataclass(frozen=True)
@@ -20,35 +64,14 @@ class LedgerEntry:
     source: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.entry_id, str) or not self.entry_id.strip():
-            raise EmptyFieldError("entry_id", self.entry_id)
+        _validate_non_empty_str(self.entry_id,"entry_id")
 
-        if not isinstance(self.account_id, str) or not self.account_id.strip():
-            raise EmptyFieldError("account_id", self.account_id)
+        _validate_non_empty_str(self.account_id,"account_id")
 
-        if not isinstance(self.source, str) or not self.source.strip():
-            raise EmptyFieldError("source", self.source)
+        _validate_non_empty_str(self.source,"source")
 
-        if not isinstance(self.amount, Decimal):
-            raise TypeError("Amount must be in Decimal format")
+        _validate_currency(self.currency,)
 
-        if not self.amount.is_finite() or self.amount <= Decimal("0"):
-            raise InvalidAmountError(self.amount)
+        _validate_positive_decimal(self.amount)
 
-        if (
-            not isinstance(self.currency, str)
-            or len(self.currency) != 3
-            or not self.currency.isascii()
-            or not self.currency.isalpha()
-            or not self.currency.isupper()
-        ):
-            raise InvalidCurrencyError(self.currency)
-
-        if not isinstance(self.timestamp, datetime):
-            raise TypeError("timestamp must be a datetime object")
-
-        if (
-            self.timestamp.tzinfo is None
-            or self.timestamp.utcoffset() is None
-        ):
-            raise NaiveTimestampError(self.timestamp)
+        _validate_aware_timestamp(self.timestamp)
