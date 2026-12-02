@@ -33,3 +33,10 @@ class NaiveTimestampError(LedgerDomainError):
         super().__init__(
             f"Timestamp must be timezone-aware: {timestamp}"
         )
+
+class InvalidSymbolError(LedgerDomainError):
+    def __init__(self,symbol:str)-> None:
+        self.symbol=symbol
+        super().__init__(
+            f"Invalid symbol: {symbol}"
+        )
