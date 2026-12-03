@@ -1,5 +1,7 @@
+import json
+import hashlib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime,timezone
 from decimal import Decimal
 
 from src.domain.exceptions import (
@@ -84,6 +86,16 @@ class LedgerEntry:
         _validate_positive_decimal(self.amount)
 
         _validate_aware_timestamp(self.timestamp)
+    
+    @property
+    def idempotency_key(self)->str:
+        amount=format(self.amount.normalize(),"f")
+        timestamp=self.timestamp.astimezone(timezone.utc).isoformat()
+        cononical=json.dumps([self.entry_id,self.account_id,amount,timestamp,self.currency,self.source]).encode('utf-8')
+        return hashlib.sha256(cononical).hexdigest()
+
+
+
 
 @dataclass(frozen=True)
 class AccountBalance:
