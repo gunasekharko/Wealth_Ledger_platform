@@ -18,12 +18,25 @@ def valid_quote_data()->dict:
 
 def test_valid_creation(valid_ledger_data):
     ledger=LedgerEntry(**valid_ledger_data)
+    ledger1=LedgerEntry(entry_id='TXN-001',account_id='ACCT-01',amount=Decimal("1000.000"),currency='USD',
+    timestamp=datetime(2026,12,2,11,25,tzinfo=timezone.utc),source='CSV')
+    ledger2=LedgerEntry(entry_id='TXN-001',account_id='ACCT-01',amount=Decimal("1000.000"),currency='USD',
+    timestamp=datetime(2026,12,2,11,25,tzinfo=timezone.utc),source='CSV')
+    ledger3=LedgerEntry(entry_id='TXN-001',account_id='ACCT-01',amount=Decimal("100.5"),currency='USD',
+    timestamp=datetime.fromisoformat("2026-12-03T05:00:00+00:00"),source='CSV')
+    ledger4=LedgerEntry(entry_id='TXN-001',account_id='ACCT-01',amount=Decimal("100.50"),currency='USD',
+    timestamp=datetime.fromisoformat("2026-12-03T10:30:00+05:30"),source='CSV')
     assert ledger.source==valid_ledger_data["source"]
     assert ledger.currency==valid_ledger_data["currency"]
     assert ledger.timestamp==valid_ledger_data['timestamp']
     assert ledger.amount==valid_ledger_data['amount']
     assert ledger.account_id==valid_ledger_data['account_id']
     assert ledger.entry_id==valid_ledger_data['entry_id']
+    assert len(ledger.idempotency_key)==64
+    assert all(c in "0123456789abcdef" for c in ledger.idempotency_key)
+    assert ledger1.idempotency_key==ledger2.idempotency_key
+    assert ledger3.idempotency_key==ledger4.idempotency_key
+    assert ledger1.idempotency_key!=ledger3.idempotency_key
 
 def test_valid_asset(valid_quote_data):
     asset=AssetQuote(**valid_quote_data)
@@ -41,9 +54,42 @@ def valid_ledger_data()->dict:
     "amount":Decimal("1780.986"),
     "currency":"USD",
     "timestamp":datetime(2026,12,2,11,25,tzinfo=timezone.utc),
-    "source":'CSV'
+    "source":'CSV',
+
     }
 
+@pytest.mark.parametrize("field,new_value",[
+    ("account_id","ACCT-01"),
+    ("entry_id",'ACCOUNT-01')
+])
+def test_ledger_idempotency_sensitivity(valid_ledger_data,field,new_value):
+    base=LedgerEntry(**valid_ledger_data)
+    mutated=LedgerEntry(**{**valid_ledger_data,field:new_value})
+    assert base.idempotency_key!=mutated.idempotency_key
+
+def test_ledger_boundary_collision():
+    data1 = {
+        "account_id": "ab",
+        "entry_id": "c",
+        "amount":Decimal("1000.25"),
+        "currency":"USD",
+        "timestamp":datetime(2026,12,2,11,25,tzinfo=timezone.utc),
+        "source":"CSV"
+    }
+
+    data2 = {
+        "account_id": "a",
+        "entry_id": "bc",
+        "amount":Decimal("1000.25"),
+        "currency":"USD",
+        "timestamp":datetime(2026,12,2,11,25,tzinfo=timezone.utc),
+        "source":"CSV"
+    }
+
+    b1 = LedgerEntry(**data1)
+    b2 = LedgerEntry(**data2)
+
+    assert b1.idempotency_key != b2.idempotency_key
 
 
 @pytest.mark.parametrize("bad_amount",[Decimal("0"),
